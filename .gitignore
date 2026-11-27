@@ -1,0 +1,8 @@
+/target/
+/dist/
+/files.zip
+/.env
+/.env.*
+*.pdb
+*.log
+*.tmp

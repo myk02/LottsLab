@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Lotts Labs</title>
+  <desc id="desc">A luminous cyan shield surrounding a clean live security signal.</desc>
+  <defs>
+    <linearGradient id="shield" x1="92" y1="65" x2="418" y2="455" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#55eff0"/><stop offset=".54" stop-color="#31cbd4"/><stop offset="1" stop-color="#6ef4c3"/>
+    </linearGradient>
+    <linearGradient id="core" x1="150" y1="144" x2="365" y2="383" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#183b4a"/><stop offset="1" stop-color="#132a38"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientTransform="matrix(245 0 0 245 256 238)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34d9df" stop-opacity=".22"/><stop offset="1" stop-color="#34d9df" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="70" y="60" width="372" height="405" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0c141f"/>
+  <rect x="2" y="2" width="508" height="508" rx="110" stroke="#253c4d" stroke-width="4"/>
+  <circle cx="256" cy="238" r="220" fill="url(#halo)"/>
+  <path d="m256 69 145 54-19 154c-12 86-71 143-126 174-55-31-114-88-126-174l-19-154 145-54Z" stroke="#39dce0" stroke-width="30" stroke-linejoin="round" opacity=".34" filter="url(#glow)"/>
+  <path d="m256 69 145 54-19 154c-12 86-71 143-126 174-55-31-114-88-126-174l-19-154 145-54Z" fill="url(#core)" stroke="url(#shield)" stroke-width="19" stroke-linejoin="round"/>
+  <path d="M158 267h58l39-73 48 126 37-70h42" fill="none" stroke="#e6fbfa" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="382" cy="250" r="17" fill="#6ef4c3"/>
+  <circle cx="382" cy="250" r="7" fill="#f3fffd"/>
+</svg>

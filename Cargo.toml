@@ -1,0 +1,22 @@
+[package]
+name = "lotts-labs"
+version = "0.6.0"
+edition = "2021"
+description = "Lightweight desktop network and process watchdog"
+
+[[bin]]
+name = "lotts-labs"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"
+sysinfo = "0.32"
+netstat2 = "0.11"
+chrono = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

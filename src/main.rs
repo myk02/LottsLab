@@ -14,18 +14,263 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
-const BG_CANVAS: Color32 = Color32::from_rgb(10, 16, 27);
-const BG_CHROME: Color32 = Color32::from_rgb(14, 22, 36);
-const BG_CARD: Color32 = Color32::from_rgb(20, 31, 49);
-const BG_ELEVATED: Color32 = Color32::from_rgb(29, 44, 65);
-const BORDER: Color32 = Color32::from_rgb(48, 67, 90);
-const TEXT_PRIMARY: Color32 = Color32::from_rgb(241, 246, 252);
-const MUTED: Color32 = Color32::from_rgb(166, 183, 202);
-const ACCENT: Color32 = Color32::from_rgb(80, 222, 207);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AppTheme {
+    Midnight,
+    Graphite,
+    Twilight,
+}
+
+impl AppTheme {
+    const ALL: [Self; 3] = [Self::Midnight, Self::Graphite, Self::Twilight];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Midnight => "Midnight teal",
+            Self::Graphite => "Graphite lime",
+            Self::Twilight => "Twilight violet",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Midnight => "midnight",
+            Self::Graphite => "graphite",
+            Self::Twilight => "twilight",
+        }
+    }
+
+    fn from_key(key: &str) -> Self {
+        match key.trim() {
+            "graphite" => Self::Graphite,
+            "twilight" => Self::Twilight,
+            _ => Self::Midnight,
+        }
+    }
+
+    fn accent(self) -> Color32 {
+        match self {
+            Self::Midnight => Color32::from_rgb(80, 222, 207),
+            Self::Graphite => Color32::from_rgb(154, 231, 139),
+            Self::Twilight => Color32::from_rgb(195, 151, 255),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ColorPalette {
+    canvas: Color32,
+    chrome: Color32,
+    card: Color32,
+    elevated: Color32,
+    border: Color32,
+    text: Color32,
+    muted: Color32,
+    accent: Color32,
+}
+
+thread_local! {
+    static ACTIVE_THEME: std::cell::Cell<AppTheme> = const { std::cell::Cell::new(AppTheme::Midnight) };
+}
+
+fn set_active_theme(theme: AppTheme) {
+    ACTIVE_THEME.with(|active| active.set(theme));
+}
+
+fn theme_file_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|home| home.join(".config"))
+        })
+        .map(|root| root.join("Lotts Labs").join("theme.txt"))
+}
+
+fn load_theme() -> AppTheme {
+    theme_file_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|key| AppTheme::from_key(&key))
+        .unwrap_or(AppTheme::Midnight)
+}
+
+fn save_theme(theme: AppTheme) {
+    let Some(path) = theme_file_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, theme.key());
+}
+
+fn color_palette() -> ColorPalette {
+    ACTIVE_THEME.with(|active| match active.get() {
+        AppTheme::Midnight => ColorPalette {
+            canvas: Color32::from_rgb(10, 16, 27),
+            chrome: Color32::from_rgb(14, 22, 36),
+            card: Color32::from_rgb(20, 31, 49),
+            elevated: Color32::from_rgb(29, 44, 65),
+            border: Color32::from_rgb(48, 67, 90),
+            text: Color32::from_rgb(241, 246, 252),
+            muted: Color32::from_rgb(166, 183, 202),
+            accent: Color32::from_rgb(80, 222, 207),
+        },
+        AppTheme::Graphite => ColorPalette {
+            canvas: Color32::from_rgb(15, 19, 22),
+            chrome: Color32::from_rgb(20, 26, 29),
+            card: Color32::from_rgb(27, 35, 37),
+            elevated: Color32::from_rgb(38, 49, 49),
+            border: Color32::from_rgb(62, 79, 72),
+            text: Color32::from_rgb(239, 246, 239),
+            muted: Color32::from_rgb(170, 190, 177),
+            accent: Color32::from_rgb(154, 231, 139),
+        },
+        AppTheme::Twilight => ColorPalette {
+            canvas: Color32::from_rgb(17, 14, 29),
+            chrome: Color32::from_rgb(23, 19, 39),
+            card: Color32::from_rgb(32, 26, 52),
+            elevated: Color32::from_rgb(46, 37, 72),
+            border: Color32::from_rgb(77, 63, 107),
+            text: Color32::from_rgb(246, 241, 255),
+            muted: Color32::from_rgb(189, 177, 213),
+            accent: Color32::from_rgb(195, 151, 255),
+        },
+    })
+}
+
+#[allow(non_snake_case)]
+fn BG_CANVAS() -> Color32 {
+    color_palette().canvas
+}
+#[allow(non_snake_case)]
+fn BG_CHROME() -> Color32 {
+    color_palette().chrome
+}
+#[allow(non_snake_case)]
+fn BG_CARD() -> Color32 {
+    color_palette().card
+}
+#[allow(non_snake_case)]
+fn BG_ELEVATED() -> Color32 {
+    color_palette().elevated
+}
+#[allow(non_snake_case)]
+fn BORDER() -> Color32 {
+    color_palette().border
+}
+#[allow(non_snake_case)]
+fn TEXT_PRIMARY() -> Color32 {
+    color_palette().text
+}
+#[allow(non_snake_case)]
+fn MUTED() -> Color32 {
+    color_palette().muted
+}
+#[allow(non_snake_case)]
+fn ACCENT() -> Color32 {
+    color_palette().accent
+}
 const GREEN: Color32 = Color32::from_rgb(66, 220, 164);
 const AMBER: Color32 = Color32::from_rgb(255, 194, 92);
 const RED: Color32 = Color32::from_rgb(255, 112, 132);
 const BLUE: Color32 = Color32::from_rgb(91, 183, 255);
+
+fn firewall_profiles(status: &str) -> Vec<(&'static str, Option<bool>)> {
+    status
+        .split(',')
+        .filter_map(|entry| {
+            let (name, value) = entry.split_once(':')?;
+            let name = match name.trim().to_ascii_lowercase().as_str() {
+                "domain" => "Domain",
+                "private" => "Private",
+                "public" => "Public",
+                _ => return None,
+            };
+            let enabled = match value.trim().to_ascii_lowercase().as_str() {
+                "on" | "true" => Some(true),
+                "off" | "false" => Some(false),
+                _ => None,
+            };
+            Some((name, enabled))
+        })
+        .collect()
+}
+
+fn firewall_summary(status: &str) -> String {
+    let profiles = firewall_profiles(status);
+    if profiles.is_empty() {
+        return match status.trim().to_ascii_lowercase().as_str() {
+            "on" | "true" => "On".into(),
+            "off" | "false" => "Off".into(),
+            "" => "Unknown".into(),
+            value if value.contains("unknown") || value.contains("unavailable") => "Unknown".into(),
+            _ => "Check details".into(),
+        };
+    }
+
+    let known = profiles
+        .iter()
+        .filter(|(_, enabled)| enabled.is_some())
+        .count();
+    let enabled = profiles
+        .iter()
+        .filter(|(_, enabled)| *enabled == Some(true))
+        .count();
+    if known == 0 {
+        "Unknown".into()
+    } else {
+        format!("{enabled}/{} on", profiles.len().max(3))
+    }
+}
+
+fn firewall_color(status: &str) -> Color32 {
+    let profiles = firewall_profiles(status);
+    if profiles.is_empty() {
+        return match firewall_summary(status).as_str() {
+            "On" => GREEN,
+            "Off" => RED,
+            "Unknown" => MUTED(),
+            _ => AMBER,
+        };
+    }
+    let known = profiles
+        .iter()
+        .filter(|(_, enabled)| enabled.is_some())
+        .count();
+    let enabled = profiles
+        .iter()
+        .filter(|(_, enabled)| *enabled == Some(true))
+        .count();
+    if known == 0 {
+        MUTED()
+    } else if known == profiles.len() && profiles.len() >= 3 && enabled == known {
+        GREEN
+    } else if known == profiles.len() && profiles.len() >= 3 && enabled == 0 {
+        RED
+    } else {
+        AMBER
+    }
+}
+
+fn firewall_profile_badges(ui: &mut egui::Ui, status: &str) {
+    let profiles = firewall_profiles(status);
+    if profiles.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (name, enabled) in profiles {
+            let (label, color) = match enabled {
+                Some(true) => (format!("{name} on"), GREEN),
+                Some(false) => (format!("{name} off"), RED),
+                None => (format!("{name} unknown"), MUTED()),
+            };
+            badge(ui, &label, color);
+        }
+    });
+}
+
 const DOWNLOAD_URL: &str = match option_env!("LOTTS_LABS_DOWNLOAD_URL") {
     Some(url) => url,
     None => "https://github.com/myk02/LottsLab/releases/latest",
@@ -104,26 +349,41 @@ fn find_vsdevcmd() -> Option<PathBuf> {
 #[cfg(windows)]
 fn update_desktop_shortcut(_executable: &Path, root: &Path) -> String {
     let profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
-    let mut candidates = Vec::new();
+    let mut desktop_dirs = Vec::new();
     if let Some(one_drive) = std::env::var_os("OneDrive") {
-        candidates.push(
-            PathBuf::from(one_drive)
-                .join("Desktop")
-                .join("Lotts Labs.lnk"),
-        );
+        desktop_dirs.push(PathBuf::from(one_drive).join("Desktop"));
     }
     if let Some(ref profile) = profile {
-        candidates.push(
-            profile
-                .join("OneDrive")
-                .join("Desktop")
-                .join("Lotts Labs.lnk"),
-        );
-        candidates.push(profile.join("Desktop").join("Lotts Labs.lnk"));
-        candidates.push(profile.join("Desktop").join("Sentinel.lnk"));
+        desktop_dirs.push(profile.join("OneDrive").join("Desktop"));
+        desktop_dirs.push(profile.join("Desktop"));
     }
-    let Some(shortcut) = candidates.into_iter().find(|path| path.is_file()) else {
-        return "Desktop shortcut was not found; the new build will still start.".into();
+    desktop_dirs.dedup();
+    let shortcut_name = "Lotts Labs.lnk";
+    let mut shortcut = desktop_dirs
+        .iter()
+        .map(|desktop| desktop.join(shortcut_name))
+        .find(|path| path.is_file());
+    if shortcut.is_none() {
+        for desktop in &desktop_dirs {
+            let legacy = desktop.join("Sentinel.lnk");
+            let branded = desktop.join(shortcut_name);
+            if legacy.is_file() && !branded.exists() {
+                if let Err(error) = std::fs::rename(&legacy, &branded) {
+                    return format!("Could not rename the desktop shortcut: {error}");
+                }
+                shortcut = Some(branded);
+                break;
+            }
+        }
+    }
+    if shortcut.is_none() {
+        shortcut = desktop_dirs
+            .iter()
+            .find(|desktop| desktop.is_dir())
+            .map(|desktop| desktop.join(shortcut_name));
+    }
+    let Some(shortcut) = shortcut else {
+        return "Could not find a desktop folder for the Lotts Labs shortcut.".into();
     };
     let powershell = match security::system_binary("WindowsPowerShell\\v1.0\\powershell.exe") {
         Ok(path) => path,
@@ -133,24 +393,24 @@ fn update_desktop_shortcut(_executable: &Path, root: &Path) -> String {
     let icon = root.join("assets").join("sentinel.ico");
     // Always point at the launcher so it rebuilds on every open.
     // We set the Arguments as a fixed string without embedded path quoting;
-    // the launcher path is passed via SENTINEL_LAUNCHER env var and read by
+    // the launcher path is passed via LOTTS_LABS_LAUNCHER and read by
     // the PowerShell script itself.
     let script = "\
         $ErrorActionPreference='Stop'; \
         $shell=New-Object -ComObject WScript.Shell; \
-        $link=$shell.CreateShortcut($env:SENTINEL_LINK); \
-        $link.TargetPath=$env:SENTINEL_POWERSHELL; \
-        $link.Arguments='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + '\"' + $env:SENTINEL_LAUNCHER + '\"'; \
-        $link.WorkingDirectory=$env:SENTINEL_ROOT; \
-        if (Test-Path $env:SENTINEL_ICON) { $link.IconLocation=$env:SENTINEL_ICON + ',0' }; \
+        $link=$shell.CreateShortcut($env:LOTTS_LABS_LINK); \
+        $link.TargetPath=$env:LOTTS_LABS_POWERSHELL; \
+        $link.Arguments='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + '\"' + $env:LOTTS_LABS_LAUNCHER + '\"'; \
+        $link.WorkingDirectory=$env:LOTTS_LABS_ROOT; \
+        if (Test-Path $env:LOTTS_LABS_ICON) { $link.IconLocation=$env:LOTTS_LABS_ICON + ',0' }; \
         $link.Save()";
     match Command::new(&powershell)
         .creation_flags(CREATE_NO_WINDOW)
-        .env("SENTINEL_LINK", &shortcut)
-        .env("SENTINEL_POWERSHELL", &powershell)
-        .env("SENTINEL_LAUNCHER", &launcher)
-        .env("SENTINEL_ICON", &icon)
-        .env("SENTINEL_ROOT", root)
+        .env("LOTTS_LABS_LINK", &shortcut)
+        .env("LOTTS_LABS_POWERSHELL", &powershell)
+        .env("LOTTS_LABS_LAUNCHER", &launcher)
+        .env("LOTTS_LABS_ICON", &icon)
+        .env("LOTTS_LABS_ROOT", root)
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
     {
@@ -184,6 +444,7 @@ enum Tab {
 struct App {
     shared: Arc<Mutex<Snapshot>>,
     tab: Tab,
+    theme: AppTheme,
     filter: String,
     flagged_only: bool,
     exposed_only: bool,
@@ -267,38 +528,40 @@ fn apply_theme(ctx: &egui::Context) {
     let r_ctrl = egui::Rounding::same(9.0);
 
     let mut visuals = egui::Visuals::dark();
-    visuals.panel_fill = BG_CANVAS;
-    visuals.window_fill = BG_CARD;
-    visuals.extreme_bg_color = BG_CHROME;
-    visuals.faint_bg_color = BG_ELEVATED;
+    visuals.panel_fill = BG_CANVAS();
+    visuals.window_fill = BG_CARD();
+    visuals.extreme_bg_color = BG_CHROME();
+    visuals.faint_bg_color = BG_ELEVATED();
     visuals.window_rounding = r_card;
-    visuals.window_stroke = egui::Stroke::new(1.0_f32, BORDER);
+    visuals.window_stroke = egui::Stroke::new(1.0_f32, BORDER());
     visuals.selection.bg_fill =
-        Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), 45);
-    visuals.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT);
-    visuals.override_text_color = Some(TEXT_PRIMARY);
+        Color32::from_rgba_unmultiplied(ACCENT().r(), ACCENT().g(), ACCENT().b(), 45);
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT());
+    visuals.override_text_color = Some(TEXT_PRIMARY());
     visuals.hyperlink_color = BLUE;
     visuals.warn_fg_color = AMBER;
     visuals.error_fg_color = RED;
 
-    visuals.widgets.noninteractive.bg_fill = BG_CARD;
-    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, BORDER);
-    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY);
+    visuals.widgets.noninteractive.bg_fill = BG_CARD();
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, BORDER());
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY());
     visuals.widgets.noninteractive.rounding = r_ctrl;
 
-    visuals.widgets.inactive.bg_fill = BG_ELEVATED;
-    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, BORDER);
-    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY);
+    visuals.widgets.inactive.bg_fill = BG_ELEVATED();
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, BORDER());
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY());
     visuals.widgets.inactive.rounding = r_ctrl;
 
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(35, 54, 76);
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT);
-    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY);
+    visuals.widgets.hovered.bg_fill = BG_ELEVATED();
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT());
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY());
     visuals.widgets.hovered.rounding = r_ctrl;
 
-    visuals.widgets.active.bg_fill = Color32::from_rgb(25, 76, 76);
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT);
-    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY);
+    let accent = ACCENT();
+    visuals.widgets.active.bg_fill =
+        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 92);
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT());
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, TEXT_PRIMARY());
     visuals.widgets.active.rounding = r_ctrl;
 
     style.visuals = visuals;
@@ -338,6 +601,8 @@ fn main() -> eframe::Result<()> {
         "Lotts Labs",
         options,
         Box::new(|cc| {
+            let theme = load_theme();
+            set_active_theme(theme);
             apply_theme(&cc.egui_ctx);
             let shared = Arc::new(Mutex::new(Snapshot {
                 network_status: NetworkStatus::Checking,
@@ -349,6 +614,7 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(App {
                 shared,
                 tab: Tab::Overview,
+                theme,
                 filter: String::new(),
                 flagged_only: false,
                 exposed_only: false,
@@ -420,9 +686,9 @@ fn traffic_panel(
 ) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(title).size(10.5).strong().color(MUTED));
+            ui.label(RichText::new(title).size(10.5).strong().color(MUTED()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                badge(ui, "LIVE", color);
+                badge(ui, "Live", color);
             });
         });
         ui.horizontal(|ui| {
@@ -436,15 +702,15 @@ fn traffic_panel(
                 ui.label(
                     RichText::new(format!("{} total", fmt_total(total)))
                         .small()
-                        .color(MUTED),
+                        .color(MUTED()),
                 );
             });
         });
         let (response, painter) =
             ui.allocate_painter(egui::vec2(ui.available_width(), 58.0), egui::Sense::hover());
         let rect = response.rect;
-        painter.rect_filled(rect, 8.0, BG_CHROME);
-        painter.rect_stroke(rect, 8.0, egui::Stroke::new(1.0_f32, BORDER));
+        painter.rect_filled(rect, 8.0, BG_CHROME());
+        painter.rect_stroke(rect, 8.0, egui::Stroke::new(1.0_f32, BORDER()));
         let inset = egui::Rect::from_min_max(
             rect.min + egui::vec2(8.0, 8.0),
             rect.max - egui::vec2(8.0, 8.0),
@@ -453,7 +719,7 @@ fn traffic_panel(
             let y = egui::lerp(inset.top()..=inset.bottom(), step as f32 / 4.0);
             painter.line_segment(
                 [egui::pos2(inset.left(), y), egui::pos2(inset.right(), y)],
-                egui::Stroke::new(1.0_f32, BORDER),
+                egui::Stroke::new(1.0_f32, BORDER()),
             );
         }
         if history.len() > 1 {
@@ -484,33 +750,33 @@ fn traffic_panel(
             egui::Align2::LEFT_TOP,
             "3 MIN",
             egui::FontId::proportional(9.0),
-            MUTED,
+            MUTED(),
         );
         painter.text(
             egui::pos2(inset.right(), inset.top()),
             egui::Align2::RIGHT_TOP,
             "NOW",
             egui::FontId::proportional(9.0),
-            MUTED,
+            MUTED(),
         );
     });
 }
 
 fn card(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::none()
-        .fill(BG_CARD)
-        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(35, 52, 74)))
-        .rounding(16.0)
-        .inner_margin(egui::Margin::symmetric(18.0, 15.0))
+        .fill(BG_CARD())
+        .stroke(egui::Stroke::new(1.0_f32, BORDER()))
+        .rounding(14.0)
+        .inner_margin(egui::Margin::symmetric(16.0, 13.0))
         .show(ui, add_contents);
 }
 
 fn row_card(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::none()
-        .fill(BG_CARD)
-        .stroke(egui::Stroke::new(1.0_f32, BORDER))
-        .rounding(9.0)
-        .inner_margin(egui::Margin::symmetric(11.0, 7.0))
+        .fill(BG_CHROME())
+        .stroke(egui::Stroke::new(1.0_f32, BORDER()))
+        .rounding(10.0)
+        .inner_margin(egui::Margin::symmetric(12.0, 9.0))
         .show(ui, add_contents);
 }
 
@@ -523,14 +789,14 @@ fn badge(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
         .rounding(12.0)
         .inner_margin(egui::Margin::symmetric(8.0, 3.0))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).size(11.0).strong().color(color));
+            ui.label(RichText::new(text).size(11.5).strong().color(color));
         })
         .response
 }
 
 fn stat_card(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
     egui::Frame::none()
-        .fill(BG_CARD)
+        .fill(BG_CARD())
         .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(35, 52, 74)))
         .rounding(14.0)
         .inner_margin(egui::Margin::symmetric(15.0, 13.0))
@@ -542,11 +808,11 @@ fn stat_card(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
                 ui.painter().rect_filled(marker, 2.0, color);
                 ui.add_space(7.0);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(label).size(9.5).strong().color(MUTED));
+                    ui.label(RichText::new(label).size(11.0).strong().color(MUTED()));
                     ui.add_space(2.0);
                     ui.label(
                         RichText::new(value)
-                            .size(25.0)
+                            .size(24.0)
                             .strong()
                             .color(color)
                             .text_style(egui::TextStyle::Heading),
@@ -557,27 +823,27 @@ fn stat_card(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
 }
 
 fn filter_toggle(ui: &mut egui::Ui, enabled: &mut bool, title: &str, hint: &str, count: usize) {
-    let fill = if *enabled { BG_ELEVATED } else { BG_CARD };
-    let border = if *enabled { ACCENT } else { BORDER };
+    let fill = if *enabled { BG_ELEVATED() } else { BG_CARD() };
+    let border = if *enabled { ACCENT() } else { BORDER() };
     egui::Frame::none()
         .fill(fill)
         .stroke(egui::Stroke::new(1.0_f32, border))
         .rounding(12.0)
-        .inner_margin(egui::Margin::symmetric(14.0, 10.0))
+        .inner_margin(egui::Margin::symmetric(14.0, 11.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.checkbox(enabled, "");
                 ui.vertical(|ui| {
                     ui.label(RichText::new(title).strong().size(12.5));
-                    ui.label(RichText::new(hint).small().color(MUTED));
+                    ui.label(RichText::new(hint).small().color(MUTED()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let status = if *enabled {
-                        format!("{count} EXPOSED")
+                        format!("{count} exposed")
                     } else {
-                        "FILTER OFF".into()
+                        "Off".into()
                     };
-                    badge(ui, &status, if *enabled { ACCENT } else { MUTED });
+                    badge(ui, &status, if *enabled { ACCENT() } else { MUTED() });
                 });
             });
         });
@@ -585,7 +851,7 @@ fn filter_toggle(ui: &mut egui::Ui, enabled: &mut bool, title: &str, hint: &str,
 
 fn protection_tile(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
     egui::Frame::none()
-        .fill(BG_CHROME)
+        .fill(BG_CHROME())
         .rounding(10.0)
         .inner_margin(egui::Margin::symmetric(10.0, 8.0))
         .show(ui, |ui| {
@@ -593,8 +859,8 @@ fn protection_tile(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) 
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 4.0, color);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(label).size(8.5).strong().color(MUTED));
-                    ui.label(RichText::new(value).size(11.5).strong().color(color));
+                    ui.label(RichText::new(label).size(10.0).strong().color(MUTED()));
+                    ui.label(RichText::new(value).size(12.0).strong().color(color));
                 });
             });
         });
@@ -602,29 +868,29 @@ fn protection_tile(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) 
 
 fn compact_metric(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
     egui::Frame::none()
-        .fill(BG_CHROME)
+        .fill(BG_CHROME())
         .rounding(10.0)
         .inner_margin(egui::Margin::symmetric(6.0, 8.0))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(value).size(22.0).strong().color(color));
-                ui.label(RichText::new(label).size(8.5).strong().color(MUTED));
+                ui.label(RichText::new(label).size(9.5).strong().color(MUTED()));
             });
         });
 }
 
 fn setting_toggle(ui: &mut egui::Ui, enabled: &mut bool, title: &str, hint: &str) -> bool {
-    let fill = if *enabled { BG_ELEVATED } else { BG_CHROME };
+    let fill = if *enabled { BG_ELEVATED() } else { BG_CHROME() };
     let mut changed = false;
     egui::Frame::none()
         .fill(fill)
-        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .stroke(egui::Stroke::new(1.0_f32, BORDER()))
         .rounding(12.0)
-        .inner_margin(egui::Margin::symmetric(12.0, 9.0))
+        .inner_margin(egui::Margin::symmetric(13.0, 10.0))
         .show(ui, |ui| {
             changed = ui.checkbox(enabled, title).changed();
-            ui.label(RichText::new(hint).small().color(MUTED));
+            ui.label(RichText::new(hint).small().color(MUTED()));
         });
     changed
 }
@@ -637,15 +903,15 @@ fn page_header(
     context_color: Color32,
 ) {
     egui::Frame::none()
-        .fill(BG_CARD)
-        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(35, 52, 74)))
-        .rounding(16.0)
-        .inner_margin(egui::Margin::symmetric(18.0, 14.0))
+        .fill(BG_CARD())
+        .stroke(egui::Stroke::new(1.0_f32, BORDER()))
+        .rounding(14.0)
+        .inner_margin(egui::Margin::symmetric(18.0, 15.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.heading(RichText::new(title).size(24.0).strong());
-                    ui.label(RichText::new(subtitle).size(12.5).color(MUTED));
+                    ui.heading(RichText::new(title).size(25.0).strong());
+                    ui.label(RichText::new(subtitle).size(13.5).color(MUTED()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     badge(ui, context, context_color);
@@ -687,12 +953,19 @@ fn feedback_color(message: &str) -> Color32 {
 }
 
 fn kv_row(ui: &mut egui::Ui, key: &str, value: &str, color: Color32) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(key).color(MUTED));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(value).strong().color(color));
+    egui::Frame::none()
+        .fill(BG_CHROME())
+        .rounding(7.0)
+        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(key).color(MUTED()));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(value).strong().color(color));
+                });
+            });
         });
-    });
 }
 
 fn nav_button(ui: &mut egui::Ui, selected: bool, label: &str, count: Option<usize>) -> bool {
@@ -700,29 +973,33 @@ fn nav_button(ui: &mut egui::Ui, selected: bool, label: &str, count: Option<usiz
     let desired = egui::vec2(width, 40.0);
     let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
     let bg = if selected {
-        Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), 26)
+        Color32::from_rgba_unmultiplied(ACCENT().r(), ACCENT().g(), ACCENT().b(), 26)
     } else if response.hovered() {
         Color32::from_rgb(24, 37, 56)
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(rect, 8.0, bg);
+    ui.painter().rect_filled(rect, 9.0, bg);
     if selected {
         let bar = egui::Rect::from_min_size(
             egui::pos2(rect.left(), rect.top() + 6.0),
             egui::vec2(3.0, rect.height() - 12.0),
         );
-        ui.painter().rect_filled(bar, 2.0, ACCENT);
+        ui.painter().rect_filled(bar, 2.0, ACCENT());
         ui.painter().rect_stroke(
             rect,
-            8.0,
+            9.0,
             egui::Stroke::new(
                 1.0_f32,
-                Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), 48),
+                Color32::from_rgba_unmultiplied(ACCENT().r(), ACCENT().g(), ACCENT().b(), 48),
             ),
         );
     }
-    let text_color = if selected { TEXT_PRIMARY } else { MUTED };
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, 9.0, egui::Stroke::new(2.0_f32, ACCENT()));
+    }
+    let text_color = if selected { TEXT_PRIMARY() } else { MUTED() };
     ui.painter().text(
         egui::pos2(rect.left() + 14.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
@@ -739,9 +1016,9 @@ fn nav_button(ui: &mut egui::Ui, selected: bool, label: &str, count: Option<usiz
             count_rect,
             7.0,
             if selected {
-                Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), 30)
+                Color32::from_rgba_unmultiplied(ACCENT().r(), ACCENT().g(), ACCENT().b(), 30)
             } else {
-                BG_ELEVATED
+                BG_ELEVATED()
             },
         );
         ui.painter().text(
@@ -749,7 +1026,7 @@ fn nav_button(ui: &mut egui::Ui, selected: bool, label: &str, count: Option<usiz
             egui::Align2::CENTER_CENTER,
             n.to_string(),
             egui::FontId::proportional(11.0),
-            if selected { ACCENT } else { MUTED },
+            if selected { ACCENT() } else { MUTED() },
         );
     }
     response.clicked()
@@ -757,15 +1034,16 @@ fn nav_button(ui: &mut egui::Ui, selected: bool, label: &str, count: Option<usiz
 
 fn filter_bar(ui: &mut egui::Ui, filter: &mut String, flagged_only: &mut bool, hint: &str) {
     ui.horizontal(|ui| {
+        let search_width = (ui.available_width() * 0.52).clamp(210.0, 380.0);
         ui.add(
             egui::TextEdit::singleline(filter)
                 .hint_text(hint)
-                .desired_width(260.0),
+                .desired_width(search_width),
         );
         if !filter.is_empty() && ui.small_button("Clear").clicked() {
             filter.clear();
         }
-        ui.checkbox(flagged_only, "Flagged only");
+        ui.checkbox(flagged_only, "Flagged");
     });
 }
 
@@ -1127,7 +1405,7 @@ impl App {
                         ui,
                         &mut self.filter,
                         &mut self.flagged_only,
-                        "Filter process, PID, or address…",
+                        "Search apps, PIDs, or addresses…",
                     );
                 }
             });
@@ -1158,7 +1436,7 @@ impl App {
                 ui.vertical_centered(|ui| {
                     ui.add_space(16.0);
                     ui.label(RichText::new("No matching entries").size(16.0).strong());
-                    ui.label(RichText::new("Everything looks quiet here.").color(MUTED));
+                    ui.label(RichText::new("Everything looks quiet here.").color(MUTED()));
                     ui.add_space(16.0);
                 });
             });
@@ -1184,10 +1462,10 @@ impl App {
                                                 .on_hover_text(msg);
                                         }
                                         None if port_blocked => {
-                                            badge(ui, "BLOCKED", BLUE);
+                                            badge(ui, "Blocked", BLUE);
                                         }
                                         None if is_listeners && c.open_to_network => {
-                                            badge(ui, "EXPOSED", AMBER);
+                                            badge(ui, "Exposed", AMBER);
                                         }
                                         None => {
                                             badge(ui, "OK", GREEN);
@@ -1202,7 +1480,7 @@ impl App {
                                         ui.label(
                                             RichText::new(format!("PID {}", c.pid))
                                                 .size(10.5)
-                                                .color(MUTED),
+                                                .color(MUTED()),
                                         );
                                     });
                                     ui.with_layout(
@@ -1258,7 +1536,7 @@ impl App {
                                             c.local, remote_header, c.remote
                                         ))
                                         .size(12.0)
-                                        .color(TEXT_PRIMARY),
+                                        .color(TEXT_PRIMARY()),
                                     );
                                     if let Some((_, msg)) = &c.flag {
                                         ui.label(RichText::new(msg).size(11.0).color(AMBER));
@@ -1312,15 +1590,15 @@ impl App {
             .show(ui, |ui| {
                 let wide = ui.available_width() >= 760.0;
                 let (status_text, status_color, status_detail) = if !snap.ready {
-                    ("SCANNING", BLUE, "Gathering your first network snapshot")
+                    ("Scanning", BLUE, "Gathering your first network snapshot")
                 } else if flagged == 0 {
-                    ("ALL CLEAR", GREEN, "No suspicious activity detected")
+                    ("All clear", GREEN, "No suspicious activity detected")
                 } else {
-                    ("REVIEW ACTIVITY", AMBER, "Lotts Labs found items that may need attention")
+                    ("Review activity", AMBER, "Items need your review")
                 };
                 egui::Frame::none()
-                    .fill(BG_ELEVATED)
-                    .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                    .fill(BG_ELEVATED())
+                    .stroke(egui::Stroke::new(1.0_f32, BORDER()))
                     .rounding(18.0)
                     .inner_margin(egui::Margin::symmetric(22.0, 20.0))
                     .show(ui, |ui| {
@@ -1328,21 +1606,21 @@ impl App {
                             brand::paint_mark(ui, 46.0);
                             ui.add_space(6.0);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new("LOTTS LABS  /  OVERVIEW").size(9.5).strong().color(ACCENT));
+                                ui.label(RichText::new("LOTTS LABS  /  OVERVIEW").size(10.5).strong().color(ACCENT()));
                                 ui.add_space(3.0);
                                 ui.heading(RichText::new("Network at a glance").size(25.0).strong());
-                                ui.label(RichText::new("Live visibility into your device and its connections").size(12.0).color(MUTED));
+                                ui.label(RichText::new("Live visibility into your device and its connections").size(12.0).color(MUTED()));
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                egui::Frame::none().fill(BG_CHROME).stroke(egui::Stroke::new(1.0_f32, BORDER)).rounding(12.0).inner_margin(egui::Margin::symmetric(13.0, 9.0)).show(ui, |ui| {
+                                egui::Frame::none().fill(BG_CHROME()).stroke(egui::Stroke::new(1.0_f32, BORDER())).rounding(12.0).inner_margin(egui::Margin::symmetric(13.0, 9.0)).show(ui, |ui| {
                                     ui.horizontal(|ui| {
                                         let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                                         ui.painter().circle_filled(dot.center(), 4.0, status_color);
                                         ui.vertical(|ui| {
                                             badge(ui, status_text, status_color).on_hover_text("Based on Lotts Labs' latest local snapshot.");
-                                            ui.label(RichText::new(status_detail).size(10.5).color(MUTED));
+                                            ui.label(RichText::new(status_detail).size(10.5).color(MUTED()));
                                             if !snap.updated.is_empty() {
-                                                ui.label(RichText::new(format!("Updated {}", snap.updated)).size(9.5).color(MUTED));
+                                                ui.label(RichText::new(format!("Updated {}", snap.updated)).size(9.5).color(MUTED()));
                                             }
                                         });
                                     });
@@ -1355,9 +1633,9 @@ impl App {
                 let metric_columns = if wide { 4 } else { 2 };
                 ui.columns(metric_columns, |cols| {
                     let metrics = [
-                        ("CONNECTIONS", snap.conns.len().to_string(), BLUE),
+                        ("Connections", snap.conns.len().to_string(), BLUE),
                         (
-                            "LISTENERS",
+                            "Listeners",
                             format!(
                                 "{} TCP · {} UDP",
                                 snap.listeners.len(),
@@ -1365,9 +1643,9 @@ impl App {
                             ),
                             AMBER,
                         ),
-                        ("PROCESSES", snap.process_count.to_string(), TEXT_PRIMARY),
+                        ("Processes", snap.process_count.to_string(), TEXT_PRIMARY()),
                         (
-                            "FLAGGED",
+                            "Flagged",
                             flagged.to_string(),
                             if flagged == 0 { GREEN } else { RED },
                         ),
@@ -1379,11 +1657,11 @@ impl App {
                 ui.add_space(7.0);
                 ui.horizontal_wrapped(|ui| {
                     let download_button = egui::Button::new(
-                        RichText::new("Download / update Lotts Labs")
+                        RichText::new("Get Lotts Labs")
                             .strong()
-                            .color(BG_CANVAS),
+                            .color(BG_CANVAS()),
                     )
-                    .fill(ACCENT)
+                    .fill(ACCENT())
                     .rounding(egui::Rounding::same(9.0));
                     if ui.add(download_button).clicked() {
                         if DOWNLOAD_URL.starts_with("https://") {
@@ -1392,32 +1670,28 @@ impl App {
                             self.status_msg = "Lotts Labs download page must use a secure HTTPS address.".into();
                         }
                     }
-                    if ui.small_button("Connections").clicked() {
+                    let review_label = if flagged > 0 {
+                        format!("Review activity · {flagged}")
+                    } else {
+                        "View connections".to_string()
+                    };
+                    if ui.small_button(review_label).clicked() {
                         self.tab = Tab::Connections;
-                    }
-                    if ui.small_button("Processes").clicked() {
-                        self.tab = Tab::Processes;
-                    }
-                    if ui.small_button("Infrastructure").clicked() {
-                        self.tab = Tab::Infrastructure;
-                    }
-                    if ui.small_button("Security").clicked() {
-                        self.tab = Tab::Security;
                     }
                 });
                 ui.add_space(8.0);
 
                 ui.label(
-                    RichText::new("NETWORK TRAFFIC")
+                    RichText::new("Network traffic")
                         .size(10.5)
                         .strong()
-                        .color(MUTED),
+                        .color(MUTED()),
                 );
                 ui.add_space(4.0);
                 ui.columns(if wide { 2 } else { 1 }, |cols| {
                     traffic_panel(
                         &mut cols[0],
-                        "INCOMING",
+                        "Incoming",
                         snap.rx_bps,
                         snap.total_rx,
                         &snap.rx_hist,
@@ -1426,20 +1700,20 @@ impl App {
                     if wide {
                         traffic_panel(
                             &mut cols[1],
-                            "OUTGOING",
+                            "Outgoing",
                             snap.tx_bps,
                             snap.total_tx,
                             &snap.tx_hist,
-                            ACCENT,
+                            ACCENT(),
                         );
                     } else {
                         traffic_panel(
                             &mut cols[0],
-                            "OUTGOING",
+                            "Outgoing",
                             snap.tx_bps,
                             snap.total_tx,
                             &snap.tx_hist,
-                            ACCENT,
+                            ACCENT(),
                         );
                     }
                 });
@@ -1448,7 +1722,7 @@ impl App {
                 ui.columns(if wide { 2 } else { 1 }, |cols| {
                     card(&mut cols[0], |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("PROTECTION").size(10.5).strong().color(MUTED));
+                            ui.label(RichText::new("Protection").size(12.0).strong().color(MUTED()));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
@@ -1462,21 +1736,21 @@ impl App {
                         ui.columns(3, |cols| {
                             protection_tile(
                                 &mut cols[0],
-                                "DEFENDER",
+                                "Defender",
                                 &snap.defender_status,
                                 if snap.defender_status == "On" { GREEN } else { AMBER },
                             );
                             protection_tile(
                                 &mut cols[1],
-                                "FIREWALL",
-                                &snap.firewall_status,
-                                if snap.firewall_status.to_lowercase().contains("off") { AMBER } else { GREEN },
+                                "Firewall",
+                                &firewall_summary(&snap.firewall_status),
+                                firewall_color(&snap.firewall_status),
                             );
                             protection_tile(
                                 &mut cols[2],
-                                "LOTTS LABS GUARD",
+                                "Lotts Labs guard",
                                 if snap.guard_enabled { "On" } else { "Off" },
-                                if snap.guard_enabled { GREEN } else { MUTED },
+                                if snap.guard_enabled { GREEN } else { MUTED() },
                             );
                         });
                     });
@@ -1494,12 +1768,12 @@ impl App {
                         });
                     card(&mut cols[if wide { 1 } else { 0 }], |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("VPN").size(10.5).strong().color(MUTED));
+                            ui.label(RichText::new("VPN").size(12.0).strong().color(MUTED()));
                             let connected = snap.vpn_connections.iter().any(|vpn| vpn.connected);
                             badge(
                                 ui,
-                                if connected { "CONNECTED" } else { "OFF" },
-                                if connected { GREEN } else { MUTED },
+                                if connected { "Connected" } else { "Off" },
+                                if connected { GREEN } else { MUTED() },
                             );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -1543,14 +1817,14 @@ impl App {
                                         snap.vpn_connections.len()
                                     ))
                                     .small()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                                 );
                             }
                         } else {
                             ui.label(
                                 RichText::new("No VPN profile configured")
                                     .small()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                             );
                         }
                     });
@@ -1562,7 +1836,7 @@ impl App {
                     ui.label(
                         RichText::new(format!("{}", snap.alerts.len()))
                             .small()
-                            .color(MUTED),
+                            .color(MUTED()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.small_button("View all").clicked() {
@@ -1573,8 +1847,8 @@ impl App {
                 if snap.alerts.is_empty() {
                     card(ui, |ui| {
                         ui.horizontal(|ui| {
-                            badge(ui, "NO RECENT ALERTS", GREEN);
-                            ui.label(RichText::new("Monitoring is active.").small().color(MUTED));
+                            badge(ui, "No recent alerts", GREEN);
+                            ui.label(RichText::new("Monitoring is active.").small().color(MUTED()));
                         });
                     });
                 } else {
@@ -1589,7 +1863,7 @@ impl App {
                                     badge(ui, alert.sev.label(), sev_color(alert.sev));
                                     ui.vertical(|ui| {
                                         ui.label(RichText::new(&alert.title).strong());
-                                        ui.label(RichText::new(detail).small().color(MUTED));
+                                        ui.label(RichText::new(detail).small().color(MUTED()));
                                     });
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
@@ -1613,14 +1887,14 @@ impl App {
                 }
                 if !suspicious_peers.is_empty() {
                     ui.add_space(6.0);
-                    ui.label(RichText::new("FLAGGED REMOTE IP ADDRESSES").size(10.5).strong().color(MUTED));
+                    ui.label(RichText::new("Flagged remote addresses").size(12.0).strong().color(MUTED()));
                     for (ip, endpoint, process, severity, reason) in suspicious_peers.iter().take(4) {
                         row_card(ui, |ui| {
                             ui.horizontal(|ui| {
                                 badge(ui, severity.label(), sev_color(*severity));
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(ip.to_string()).strong().monospace());
-                                    ui.label(RichText::new(format!("{process} · {endpoint}")).small().color(MUTED));
+                                    ui.label(RichText::new(format!("{process} · {endpoint}")).small().color(MUTED()));
                                     ui.label(RichText::new(*reason).small().color(AMBER));
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1631,15 +1905,15 @@ impl App {
                             });
                         });
                     }
-                    ui.label(RichText::new("Rule-based suspicion; Lotts Labs has no live IP reputation feed.").small().color(MUTED));
+                    ui.label(RichText::new("Rule-based suspicion; Lotts Labs has no live IP reputation feed.").small().color(MUTED()));
                 }
                 ui.add_space(8.0);
 
                 ui.label(
-                    RichText::new("LIVE ACTIVITY")
+                    RichText::new("Live activity")
                         .size(10.5)
                         .strong()
-                        .color(MUTED),
+                        .color(MUTED()),
                 );
                 ui.add_space(4.0);
                 egui::CollapsingHeader::new(format!("Connections  ·  {}", snap.conns.len()))
@@ -1694,7 +1968,7 @@ impl App {
                     .default_open(false)
                     .show(ui, |ui| self.process_rows(ui, snap, false, usize::MAX));
                 ui.add_space(8.0);
-                ui.label(RichText::new(&snap.coverage_status).small().color(MUTED));
+                ui.label(RichText::new(&snap.coverage_status).small().color(MUTED()));
             });
     }
 
@@ -1718,16 +1992,13 @@ impl App {
             NetworkStatus::Internet => GREEN,
             NetworkStatus::LocalOnly => AMBER,
             NetworkStatus::Offline => RED,
-            NetworkStatus::Checking | NetworkStatus::Unknown => MUTED,
+            NetworkStatus::Checking | NetworkStatus::Unknown => MUTED(),
         };
-        let firewall_ok = !snap.firewall_status.is_empty()
-            && !snap.firewall_status.to_lowercase().contains("off")
-            && !snap.firewall_status.to_lowercase().contains("unknown");
         let defender_ok = snap.defender_status == "On";
         let sampled = if snap.updated.is_empty() {
-            "AWAITING SAMPLE".to_string()
+            "Awaiting sample".to_string()
         } else {
-            format!("UPDATED {}", snap.updated)
+            format!("Updated {}", snap.updated)
         };
         let wide = ui.available_width() >= 820.0;
         egui::ScrollArea::vertical()
@@ -1736,18 +2007,18 @@ impl App {
                 page_header(
                     ui,
                     "Infrastructure",
-                    "Network, endpoint protection, and exposed services",
+                    "Network, protection, and exposed services",
                     &sampled,
-                    if snap.ready { ACCENT } else { MUTED },
+                    if snap.ready { ACCENT() } else { MUTED() },
                 );
                 ui.add_space(12.0);
 
                 let metric_columns = if wide { 4 } else { 2 };
                 ui.columns(metric_columns, |cols| {
                     let metrics = [
-                        ("CONNECTIVITY", network_label.to_string(), network_color),
+                        ("Connectivity", network_label.to_string(), network_color),
                         (
-                            "DEFENDER",
+                            "Defender",
                             format!("{} · RT {}", snap.defender_status, snap.defender_realtime),
                             if defender_ok && snap.defender_realtime == "On" {
                                 GREEN
@@ -1756,12 +2027,12 @@ impl App {
                             },
                         ),
                         (
-                            "FIREWALL",
-                            snap.firewall_status.clone(),
-                            if firewall_ok { GREEN } else { AMBER },
+                            "Firewall",
+                            firewall_summary(&snap.firewall_status),
+                            firewall_color(&snap.firewall_status),
                         ),
                         (
-                            "EXPOSED PORTS",
+                            "Exposed ports",
                             format!("{} TCP · {} UDP", exposed_tcp, exposed_udp),
                             if exposed_tcp + exposed_udp == 0 {
                                 GREEN
@@ -1780,10 +2051,10 @@ impl App {
                     card(&mut cols[0], |ui| {
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("LOCAL DEFENSE CONTROLS")
-                                    .size(11.0)
+                                RichText::new("Local defense")
+                                    .size(13.0)
                                     .strong()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                             );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -1814,9 +2085,9 @@ impl App {
                             }
                         }
                         ui.label(
-                            RichText::new("Flags new listeners exposed to the local network.")
+                            RichText::new("Alerts on newly exposed ports.")
                                 .small()
-                                .color(MUTED),
+                                .color(MUTED()),
                         );
                         ui.add_space(7.0);
                         kv_row(
@@ -1843,19 +2114,19 @@ impl App {
                     card(&mut cols[if wide { 1 } else { 0 }], |ui| {
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("NETWORK ROUTE & DNS")
-                                    .size(11.0)
+                                RichText::new("Network and DNS")
+                                    .size(13.0)
                                     .strong()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                             );
                             badge(
                                 ui,
                                 if vpn_connected {
-                                    "VPN CONNECTED"
+                                    "VPN connected"
                                 } else {
-                                    "NO VPN"
+                                    "No VPN"
                                 },
-                                if vpn_connected { GREEN } else { MUTED },
+                                if vpn_connected { GREEN } else { MUTED() },
                             );
                         });
                         ui.add_space(8.0);
@@ -1868,7 +2139,7 @@ impl App {
                             } else {
                                 &snap.network_checked_at
                             },
-                            MUTED,
+                            MUTED(),
                         );
                         kv_row(
                             ui,
@@ -1881,7 +2152,7 @@ impl App {
                             } else if snap.dns_status.contains("partially") {
                                 AMBER
                             } else {
-                                MUTED
+                                MUTED()
                             },
                         );
                         kv_row(
@@ -1890,9 +2161,9 @@ impl App {
                             if modes.cloudflare_dns {
                                 "Persistent"
                             } else {
-                                "Current adapter state"
+                                "Until network changes"
                             },
-                            if modes.cloudflare_dns { GREEN } else { MUTED },
+                            if modes.cloudflare_dns { GREEN } else { MUTED() },
                         );
                         kv_row(
                             ui,
@@ -1902,14 +2173,14 @@ impl App {
                             } else {
                                 "Standard policy"
                             },
-                            if modes.port_lockdown { GREEN } else { MUTED },
+                            if modes.port_lockdown { GREEN } else { MUTED() },
                         );
                         ui.add_space(8.0);
                         if snap.vpn_connections.is_empty() {
                             ui.label(
                                 RichText::new("No VPN profiles are configured in Windows.")
                                     .small()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                             );
                         } else {
                             for (index, vpn) in snap.vpn_connections.iter().take(3).enumerate() {
@@ -1919,7 +2190,9 @@ impl App {
                                             ui.label(RichText::new(&vpn.name).strong());
                                             if !vpn.server.is_empty() {
                                                 ui.label(
-                                                    RichText::new(&vpn.server).small().color(MUTED),
+                                                    RichText::new(&vpn.server)
+                                                        .small()
+                                                        .color(MUTED()),
                                                 );
                                             }
                                         });
@@ -1952,7 +2225,7 @@ impl App {
                                         snap.vpn_connections.len() - 3
                                     ))
                                     .small()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                                 );
                             }
                         }
@@ -1969,7 +2242,7 @@ impl App {
                                     "Listeners reachable from other devices on your network.",
                                 )
                                 .small()
-                                .color(MUTED),
+                                .color(MUTED()),
                             );
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1991,13 +2264,13 @@ impl App {
                 ui.add_space(7.0);
                 if exposed_tcp + exposed_udp == 0 {
                     ui.horizontal_wrapped(|ui| {
-                        badge(ui, "NO EXTERNAL LISTENERS", GREEN);
+                        badge(ui, "No exposed listeners", GREEN);
                         ui.label(
                             RichText::new(
                                 "No TCP or UDP listener is currently bound beyond this PC.",
                             )
                             .small()
-                            .color(MUTED),
+                            .color(MUTED()),
                         );
                     });
                 } else {
@@ -2033,7 +2306,7 @@ impl App {
                     );
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new(&snap.coverage_status).small().color(MUTED));
+                ui.label(RichText::new(&snap.coverage_status).small().color(MUTED()));
             });
     }
 
@@ -2052,11 +2325,11 @@ impl App {
         page_header(
             ui,
             "Connections",
-            "Active outbound and inbound TCP sessions",
+            "Live TCP connections and remote peers",
             if flagged == 0 {
-                "NO FLAGGED PEERS"
+                "No flagged peers"
             } else {
-                "REVIEW FLAGGED PEERS"
+                "Review flagged peers"
             },
             if flagged == 0 { GREEN } else { AMBER },
         );
@@ -2064,29 +2337,25 @@ impl App {
         ui.columns(3, |cols| {
             stat_card(
                 &mut cols[0],
-                "ACTIVE PEERS",
+                "Active peers",
                 &snap.conns.len().to_string(),
                 BLUE,
             );
             stat_card(
                 &mut cols[1],
-                "FLAGGED",
+                "Flagged",
                 &flagged.to_string(),
                 if flagged == 0 { GREEN } else { AMBER },
             );
-            stat_card(&mut cols[2], "APPS", &apps.to_string(), TEXT_PRIMARY);
+            stat_card(&mut cols[2], "Apps", &apps.to_string(), TEXT_PRIMARY());
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
+            ui.label(RichText::new("Connection list").size(15.0).strong());
             ui.label(
-                RichText::new("Live connection inventory")
-                    .size(15.0)
-                    .strong(),
-            );
-            ui.label(
-                RichText::new("Search by app, PID, or remote address")
+                RichText::new("Search by app, PID, or IP")
                     .small()
-                    .color(MUTED),
+                    .color(MUTED()),
             );
         });
         self.conn_table(ui, ctx, "conns", "", &snap.conns, &[], &[], "Remote", true);
@@ -2113,14 +2382,14 @@ impl App {
         let listener_context = if flagged > 0 {
             format!("{flagged} FLAGGED")
         } else if exposed_total == 0 {
-            "LOCAL ONLY".to_string()
+            "Local only".to_string()
         } else {
-            format!("{exposed_total} EXPOSED")
+            format!("{exposed_total} exposed")
         };
         page_header(
             ui,
             "Listeners",
-            "Services accepting connections on this device",
+            "Apps listening for network traffic",
             &listener_context,
             if flagged > 0 {
                 RED
@@ -2140,15 +2409,15 @@ impl App {
             );
             stat_card(
                 &mut cols[1],
-                "EXPOSED",
+                "Exposed",
                 &exposed_total.to_string(),
                 if exposed_total == 0 { GREEN } else { AMBER },
             );
             stat_card(
                 &mut cols[2],
-                "PORT BLOCKS",
+                "Port blocks",
                 &(snap.managed_block_ports.len() + snap.managed_block_udp_ports.len()).to_string(),
-                TEXT_PRIMARY,
+                TEXT_PRIMARY(),
             );
         });
         ui.add_space(8.0);
@@ -2208,7 +2477,7 @@ impl App {
         if rows.is_empty() {
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.label(RichText::new("No matching processes.").color(MUTED));
+                ui.label(RichText::new("No matching processes.").color(MUTED()));
             });
             return;
         }
@@ -2219,7 +2488,7 @@ impl App {
                         .risk
                         .as_ref()
                         .map(|(s, _)| (s.label(), sev_color(*s)))
-                        .unwrap_or(("NO FLAG", GREEN));
+                        .unwrap_or(("No flag", GREEN));
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             badge(ui, status, color);
@@ -2231,7 +2500,7 @@ impl App {
                                     ui.label(
                                         RichText::new(format!("PID {}", p.pid))
                                             .size(11.5)
-                                            .color(MUTED),
+                                            .color(MUTED()),
                                     );
                                 });
                             });
@@ -2266,7 +2535,7 @@ impl App {
                                     p.memory_bytes as f64 / 1_048_576.0
                                 ))
                                 .size(11.0)
-                                .color(MUTED),
+                                .color(MUTED()),
                             );
                             if !p.remote_endpoints.is_empty() {
                                 let shown: Vec<&str> = p
@@ -2284,7 +2553,7 @@ impl App {
                                 ui.label(
                                     RichText::new(peer_text)
                                         .size(11.0)
-                                        .color(if p.risk.is_some() { color } else { MUTED }),
+                                        .color(if p.risk.is_some() { color } else { MUTED() }),
                                 );
                             }
                         });
@@ -2314,28 +2583,28 @@ impl App {
         page_header(
             ui,
             "Processes",
-            "Running apps and their network activity",
+            "Running apps, resource use, and network activity",
             if flagged_count == 0 {
-                "NO FLAGS OBSERVED"
+                "No flags observed"
             } else {
-                "REVIEW RISK FLAGS"
+                "Review risk flags"
             },
             if flagged_count == 0 { GREEN } else { RED },
         );
         ui.add_space(12.0);
         ui.columns(3, |cols| {
-            stat_card(&mut cols[0], "NETWORKED", &networked.to_string(), BLUE);
+            stat_card(&mut cols[0], "Networked", &networked.to_string(), BLUE);
             stat_card(
                 &mut cols[1],
-                "HIGH RISK",
+                "High risk",
                 &high.to_string(),
                 if high == 0 { GREEN } else { RED },
             );
             stat_card(
                 &mut cols[2],
-                "ALL PROCESSES",
+                "All processes",
                 &snap.process_count.to_string(),
-                TEXT_PRIMARY,
+                TEXT_PRIMARY(),
             );
         });
         ui.add_space(8.0);
@@ -2365,11 +2634,11 @@ impl App {
             "Windows security",
             "Protection at a glance",
             if snap.guard_elevated {
-                "ADMINISTRATOR MODE"
+                "Administrator access"
             } else {
-                "STANDARD MODE"
+                "Standard access"
             },
-            if snap.guard_elevated { GREEN } else { MUTED },
+            if snap.guard_elevated { GREEN } else { MUTED() },
         );
         ui.add_space(12.0);
         egui::ScrollArea::vertical()
@@ -2377,12 +2646,13 @@ impl App {
             .show(ui, |ui| {
                 let metric_columns = if wide { 4 } else { 2 };
                 let vpn_connected = snap.vpn_connections.iter().any(|vpn| vpn.connected);
+                let firewall_value = firewall_summary(&snap.firewall_status);
                 ui.columns(metric_columns, |cols| {
                     let metrics = [
-                        ("DEFENDER", snap.defender_status.as_str(), if snap.defender_status == "On" { GREEN } else { AMBER }),
-                        ("FIREWALL", snap.firewall_status.as_str(), if snap.firewall_status.contains("Off") { AMBER } else { GREEN }),
-                        ("GUARD", if snap.guard_enabled { "ON" } else { "OFF" }, if snap.guard_enabled { GREEN } else { MUTED }),
-                        ("VPN", if vpn_connected { "ON" } else { "OFF" }, if vpn_connected { GREEN } else { MUTED }),
+                        ("Defender", snap.defender_status.as_str(), if snap.defender_status == "On" { GREEN } else { AMBER }),
+                        ("Firewall", firewall_value.as_str(), firewall_color(&snap.firewall_status)),
+                        ("Guard", if snap.guard_enabled { "On" } else { "Off" }, if snap.guard_enabled { GREEN } else { MUTED() }),
+                        ("VPN", if vpn_connected { "On" } else { "Off" }, if vpn_connected { GREEN } else { MUTED() }),
                     ];
                     for (index, (label, value, color)) in metrics.iter().enumerate() {
                         stat_card(&mut cols[index % metric_columns], label, value, *color);
@@ -2404,9 +2674,10 @@ impl App {
                         ui.add_space(8.0);
                         kv_row(ui, "Defender", &snap.defender_status, if snap.defender_status == "On" { GREEN } else { AMBER });
                         kv_row(ui, "Real-time", &snap.defender_realtime, if snap.defender_realtime == "On" { GREEN } else { AMBER });
-                        kv_row(ui, "Tamper", &snap.defender_tamper, if snap.defender_tamper == "On" { GREEN } else { MUTED });
-                        kv_row(ui, "Signatures", &snap.defender_signatures, TEXT_PRIMARY);
-                        kv_row(ui, "Firewall", &snap.firewall_status, if snap.firewall_status.contains("Off") { AMBER } else { GREEN });
+                        kv_row(ui, "Tamper", &snap.defender_tamper, if snap.defender_tamper == "On" { GREEN } else { MUTED() });
+                        kv_row(ui, "Signatures", &snap.defender_signatures, TEXT_PRIMARY());
+                        kv_row(ui, "Firewall", &firewall_value, firewall_color(&snap.firewall_status));
+                        firewall_profile_badges(ui, &snap.firewall_status);
                         kv_row(
                             ui,
                             "Cloudflare DNS",
@@ -2420,7 +2691,7 @@ impl App {
                         ui.add_space(10.0);
                         if !snap.guard_elevated {
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new("Admin access enables all actions.").small().color(MUTED));
+                                ui.label(RichText::new("Admin access is needed for firewall changes.").small().color(MUTED()));
                                 if ui.button("Relaunch as admin").clicked() {
                                     match security::relaunch_as_admin() {
                                         Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
@@ -2433,18 +2704,18 @@ impl App {
                         ui.separator();
                         ui.add_space(4.0);
                         ui.label(RichText::new("Persistent policies").size(14.0).strong());
-                        ui.label(RichText::new("Network rules reapply every 5 minutes and after restart.").small().color(MUTED));
+                        ui.label(RichText::new("Reapplies every 5 minutes and after restart.").small().color(MUTED()));
                         ui.add_space(5.0);
                         ui.horizontal_wrapped(|ui| {
-                            badge(ui, if modes.cloudflare_dns { "CLOUDFLARE · ENFORCED" } else { "CLOUDFLARE · OFF" }, if modes.cloudflare_dns { GREEN } else { MUTED });
-                            badge(ui, if modes.port_lockdown { "PORT LOCKDOWN · ENFORCED" } else { "PORT LOCKDOWN · OFF" }, if modes.port_lockdown { GREEN } else { MUTED });
-                            badge(ui, if modes.scheduled_scan { "DAILY SCAN · ON" } else { "DAILY SCAN · OFF" }, if modes.scheduled_scan { ACCENT } else { MUTED });
+                            badge(ui, if modes.cloudflare_dns { "Secure DNS · On" } else { "Secure DNS · Off" }, if modes.cloudflare_dns { GREEN } else { MUTED() });
+                            badge(ui, if modes.port_lockdown { "Port lockdown · On" } else { "Port lockdown · Off" }, if modes.port_lockdown { GREEN } else { MUTED() });
+                            badge(ui, if modes.scheduled_scan { "Daily scan · On" } else { "Daily scan · Off" }, if modes.scheduled_scan { ACCENT() } else { MUTED() });
                         });
                         ui.add_space(10.0);
                         ui.separator();
                         ui.add_space(8.0);
                         ui.label(RichText::new("Protection actions").size(14.0).strong());
-                        ui.label(RichText::new("Scan · firewall · DNS").small().color(MUTED));
+                        ui.label(RichText::new("Defender · firewall · DNS").small().color(MUTED()));
                         ui.add_space(7.0);
                         ui.horizontal_wrapped(|ui| {
                             if ui.button("Quick scan").clicked() {
@@ -2513,7 +2784,7 @@ impl App {
                             }
                         });
                         let mut scheduled_scan = modes.scheduled_scan;
-                        if setting_toggle(ui, &mut scheduled_scan, "Daily quick scan", "Defender real-time protection stays on.") {
+                        if setting_toggle(ui, &mut scheduled_scan, "Daily quick scan", "Defender real-time stays on.") {
                             if let Ok(mut s) = self.shared.lock() {
                                 s.action_status = if scheduled_scan { "Enabling persistent Defender scanning (UAC may prompt)…" } else { "Disabling scheduled Defender scans…" }.into();
                             }
@@ -2538,14 +2809,14 @@ impl App {
                                 badge(
                                     ui,
                                     if !snap.guard_enabled && !snap.port_shield_enabled {
-                                        "OFF"
+                                        "Off"
                                     } else if snap.guard_elevated {
-                                        "FULL"
+                                        "Full"
                                     } else {
-                                        "USER MODE"
+                                        "Limited"
                                     },
                                     if !snap.guard_enabled && !snap.port_shield_enabled {
-                                        MUTED
+                                        MUTED()
                                     } else if snap.guard_elevated {
                                         GREEN
                                     } else {
@@ -2568,7 +2839,7 @@ impl App {
                                 state.port_shield_enabled = port_shield;
                             }
                         }
-                        ui.label(RichText::new(&snap.guard_status).small().color(MUTED));
+                        ui.label(RichText::new(&snap.guard_status).small().color(MUTED()));
                         ui.add_space(10.0);
                         ui.separator();
                         ui.add_space(6.0);
@@ -2577,7 +2848,7 @@ impl App {
                             .default_open(false)
                             .show(ui, |ui| {
                             if managed_block_count == 0 {
-                                ui.label(RichText::new("No active Lotts Labs blocks.").small().color(MUTED));
+                                ui.label(RichText::new("No active Lotts Labs blocks.").small().color(MUTED()));
                             } else {
                             for (idx, port) in snap.managed_block_ports.iter().enumerate() {
                                 ui.push_id(("unblock_port", idx, port), |ui| {
@@ -2639,13 +2910,13 @@ impl App {
         page_header(
             ui,
             "AI advisor",
-            "Optional analysis of the current security snapshot",
+            "Optional analysis of a reduced security snapshot",
             if self.ai_key_saved {
-                "KEY CONFIGURED"
+                "Key saved"
             } else {
-                "SETUP REQUIRED"
+                "Setup needed"
             },
-            if self.ai_key_saved { ACCENT } else { MUTED },
+            if self.ai_key_saved { ACCENT() } else { MUTED() },
         );
         ui.add_space(12.0);
         egui::ScrollArea::vertical()
@@ -2655,31 +2926,31 @@ impl App {
                 ui.columns(metric_columns, |cols| {
                     let metrics = [
                         (
-                            "API KEY",
+                            "API key",
                             if self.ai_key_saved {
-                                "SAVED"
+                                "Saved"
                             } else {
-                                "NOT SET"
+                                "Not set"
                             },
-                            if self.ai_key_saved { GREEN } else { MUTED },
+                            if self.ai_key_saved { GREEN } else { MUTED() },
                         ),
                         (
-                            "ADVISOR",
+                            "Advisor",
                             if self.ai_enabled && self.ai_key_saved {
-                                "ON"
+                                "On"
                             } else {
-                                "OFF"
+                                "Off"
                             },
                             if self.ai_enabled && self.ai_key_saved {
                                 GREEN
                             } else {
-                                MUTED
+                                MUTED()
                             },
                         ),
                         (
-                            "AUTO ALERTS",
-                            if self.ai_auto { "ON" } else { "OFF" },
-                            if self.ai_auto { ACCENT } else { MUTED },
+                            "Auto alerts",
+                            if self.ai_auto { "On" } else { "Off" },
+                            if self.ai_auto { ACCENT() } else { MUTED() },
                         ),
                     ];
                     for (index, (label, value, color)) in metrics.iter().enumerate() {
@@ -2694,11 +2965,11 @@ impl App {
                             badge(
                                 ui,
                                 if self.ai_key_saved {
-                                    "SAVED"
+                                    "Saved"
                                 } else {
-                                    "NOT SET"
+                                    "Not set"
                                 },
-                                if self.ai_key_saved { GREEN } else { MUTED },
+                                if self.ai_key_saved { GREEN } else { MUTED() },
                             );
                         });
                     });
@@ -2735,10 +3006,10 @@ impl App {
                         }
                     });
                     ui.add_space(8.0);
-                    ui.checkbox(&mut self.ai_enabled, "AI analysis");
+                    ui.checkbox(&mut self.ai_enabled, "Enable AI explanations");
                     ui.add_enabled_ui(self.ai_key_saved, |ui| {
                         let was_auto = self.ai_auto;
-                        ui.checkbox(&mut self.ai_auto, "Auto on new alerts");
+                        ui.checkbox(&mut self.ai_auto, "Analyze new alerts automatically");
                         if self.ai_auto && !was_auto {
                             self.ai_auto_pending = true;
                         }
@@ -2750,11 +3021,18 @@ impl App {
                     });
                     if self.ai_key_saved {
                         ui.label(
-                            RichText::new("Encrypted locally · kept across updates")
+                            RichText::new("Key encrypted locally · preserved across updates")
                                 .size(10.0)
-                                .color(MUTED),
+                                .color(MUTED()),
                         );
                     }
+                    ui.label(
+                        RichText::new(
+                            "Enabled analysis shares a reduced snapshot with OpenRouter.",
+                        )
+                        .small()
+                        .color(MUTED()),
+                    );
                 });
                 ui.add_space(10.0);
                 card(ui, |ui| {
@@ -2762,20 +3040,20 @@ impl App {
                         ui.label(RichText::new("Latest analysis").size(15.0).strong());
                         if snap.ai_busy {
                             ui.spinner();
-                            ui.label(RichText::new("Analyzing…").small().color(ACCENT));
+                            ui.label(RichText::new("Analyzing…").small().color(ACCENT()));
                         }
                         if !snap.ai_model.is_empty() {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.label(RichText::new(&snap.ai_model).small().color(MUTED));
+                                    ui.label(RichText::new(&snap.ai_model).small().color(MUTED()));
                                 },
                             );
                         }
                     });
                     ui.add_space(6.0);
                     if snap.ai_model.is_empty() {
-                        ui.label(RichText::new("No analysis yet.").color(MUTED));
+                        ui.label(RichText::new("No analysis yet.").color(MUTED()));
                     } else {
                         egui::ScrollArea::vertical()
                             .max_height(300.0)
@@ -2867,26 +3145,38 @@ impl eframe::App for App {
             snap.alerts.iter().find(|alert| alert.sev == Severity::High),
             self.last_notification,
         ) {
-            if shown_at.elapsed() < std::time::Duration::from_secs(20) {
-                egui::Area::new("sentinel_alert_banner".into())
-                    .anchor(egui::Align2::RIGHT_TOP, [-18.0, 54.0])
-                    .order(egui::Order::Foreground)
+            if !self.compact && shown_at.elapsed() < std::time::Duration::from_secs(8) {
+                let mut detail: String = alert.detail.chars().take(112).collect();
+                if alert.detail.chars().count() > 112 {
+                    detail.push('…');
+                }
+                egui::TopBottomPanel::top("sentinel_alert_banner")
+                    .frame(
+                        egui::Frame::none()
+                            .fill(BG_CARD())
+                            .stroke(egui::Stroke::new(1.0_f32, RED))
+                            .rounding(10.0)
+                            .inner_margin(egui::Margin::symmetric(12.0, 7.0)),
+                    )
                     .show(ctx, |ui| {
-                        egui::Frame::popup(ui.style())
-                            .fill(Color32::from_rgb(65, 35, 39))
-                            .show(ui, |ui| {
-                                ui.set_max_width(420.0);
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Lotts Labs alert · {}",
-                                        alert.sev.label()
-                                    ))
-                                    .color(RED)
-                                    .strong(),
-                                );
+                        ui.horizontal(|ui| {
+                            badge(ui, &format!("{} alert", alert.sev.label()), RED);
+                            ui.vertical(|ui| {
                                 ui.label(RichText::new(&alert.title).strong());
-                                ui.label(&alert.detail);
+                                ui.label(RichText::new(&detail).small().color(MUTED()));
                             });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.small_button("Dismiss").clicked() {
+                                        self.last_notification = None;
+                                    }
+                                    if ui.small_button("Review").clicked() {
+                                        self.tab = Tab::Security;
+                                    }
+                                },
+                            );
+                        });
                     });
             }
         }
@@ -2922,7 +3212,7 @@ impl eframe::App for App {
             .collect();
         if self.compact {
             egui::CentralPanel::default()
-                .frame(egui::Frame::none().fill(BG_CANVAS).inner_margin(12.0))
+                .frame(egui::Frame::none().fill(BG_CANVAS()).inner_margin(12.0))
                 .show(ctx, |ui| {
                     card(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -2930,10 +3220,10 @@ impl eframe::App for App {
                             ui.vertical(|ui| {
                                 ui.label(RichText::new("LOTTS LABS").size(16.0).strong());
                                 ui.label(
-                                    RichText::new("LIVE MONITOR")
+                                    RichText::new("Live monitor")
                                         .size(9.0)
                                         .strong()
-                                        .color(ACCENT),
+                                        .color(ACCENT()),
                                 );
                             });
                             ui.with_layout(
@@ -2942,15 +3232,15 @@ impl eframe::App for App {
                                     badge(
                                         ui,
                                         if flagged_now == 0 {
-                                            "WATCHING"
+                                            "Watching"
                                         } else {
-                                            "REVIEW"
+                                            "Review"
                                         },
                                         if flagged_now == 0 { GREEN } else { AMBER },
                                     );
                                     if !snap.updated.is_empty() {
                                         ui.label(
-                                            RichText::new(&snap.updated).size(9.0).color(MUTED),
+                                            RichText::new(&snap.updated).size(9.0).color(MUTED()),
                                         );
                                     }
                                 },
@@ -2960,25 +3250,25 @@ impl eframe::App for App {
                         ui.columns(4, |cols| {
                             compact_metric(
                                 &mut cols[0],
-                                "CONNECTIONS",
+                                "Connections",
                                 &snap.conns.len().to_string(),
                                 BLUE,
                             );
                             compact_metric(
                                 &mut cols[1],
-                                "LISTENERS",
+                                "Listeners",
                                 &(snap.listeners.len() + snap.udp_listeners.len()).to_string(),
                                 AMBER,
                             );
                             compact_metric(
                                 &mut cols[2],
-                                "PROCESSES",
+                                "Processes",
                                 &snap.process_count.to_string(),
-                                TEXT_PRIMARY,
+                                TEXT_PRIMARY(),
                             );
                             compact_metric(
                                 &mut cols[3],
-                                "FLAGS",
+                                "Flags",
                                 &flagged_now.to_string(),
                                 if flagged_now == 0 { GREEN } else { RED },
                             );
@@ -2987,7 +3277,7 @@ impl eframe::App for App {
                         ui.columns(3, |cols| {
                             protection_tile(
                                 &mut cols[0],
-                                "DEFENDER",
+                                "Defender",
                                 &snap.defender_status,
                                 if snap.defender_status == "On" {
                                     GREEN
@@ -2997,34 +3287,30 @@ impl eframe::App for App {
                             );
                             protection_tile(
                                 &mut cols[1],
-                                "FIREWALL",
-                                &snap.firewall_status,
-                                if snap.firewall_status.to_lowercase().contains("off") {
-                                    AMBER
-                                } else {
-                                    GREEN
-                                },
+                                "Firewall",
+                                &firewall_summary(&snap.firewall_status),
+                                firewall_color(&snap.firewall_status),
                             );
                             protection_tile(
                                 &mut cols[2],
-                                "LOTTS LABS GUARD",
+                                "Lotts Labs guard",
                                 if snap.guard_enabled { "On" } else { "Off" },
-                                if snap.guard_enabled { GREEN } else { MUTED },
+                                if snap.guard_enabled { GREEN } else { MUTED() },
                             );
                         });
                         ui.add_space(8.0);
                         egui::Frame::none()
-                            .fill(BG_CHROME)
+                            .fill(BG_CHROME())
                             .rounding(10.0)
                             .inner_margin(egui::Margin::symmetric(10.0, 7.0))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.vertical(|ui| {
                                         ui.label(
-                                            RichText::new("NETWORK TRAFFIC")
+                                            RichText::new("Network traffic")
                                                 .size(8.5)
                                                 .strong()
-                                                .color(MUTED),
+                                                .color(MUTED()),
                                         );
                                         ui.label(
                                             RichText::new(format!(
@@ -3034,18 +3320,18 @@ impl eframe::App for App {
                                             ))
                                             .size(12.0)
                                             .strong()
-                                            .color(TEXT_PRIMARY),
+                                            .color(TEXT_PRIMARY()),
                                         );
                                     });
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             let network = match snap.network_status {
-                                                NetworkStatus::Internet => ("ONLINE", GREEN),
-                                                NetworkStatus::LocalOnly => ("LOCAL", BLUE),
-                                                NetworkStatus::Offline => ("OFFLINE", AMBER),
-                                                NetworkStatus::Checking => ("CHECKING", MUTED),
-                                                NetworkStatus::Unknown => ("UNKNOWN", AMBER),
+                                                NetworkStatus::Internet => ("Online", GREEN),
+                                                NetworkStatus::LocalOnly => ("Local", BLUE),
+                                                NetworkStatus::Offline => ("Offline", AMBER),
+                                                NetworkStatus::Checking => ("Checking", MUTED()),
+                                                NetworkStatus::Unknown => ("Unknown", AMBER),
                                             };
                                             badge(
                                                 ui,
@@ -3054,9 +3340,9 @@ impl eframe::App for App {
                                                     .iter()
                                                     .any(|vpn| vpn.connected)
                                                 {
-                                                    "VPN ON"
+                                                    "VPN on"
                                                 } else {
-                                                    "VPN OFF"
+                                                    "VPN off"
                                                 },
                                                 if snap
                                                     .vpn_connections
@@ -3065,7 +3351,7 @@ impl eframe::App for App {
                                                 {
                                                     GREEN
                                                 } else {
-                                                    MUTED
+                                                    MUTED()
                                                 },
                                             );
                                             badge(ui, network.0, network.1);
@@ -3077,7 +3363,7 @@ impl eframe::App for App {
                                 ui.label(
                                     RichText::new(format!("DNS  ·  {dns}"))
                                         .size(9.5)
-                                        .color(MUTED),
+                                        .color(MUTED()),
                                 );
                             });
                         ui.add_space(5.0);
@@ -3088,17 +3374,19 @@ impl eframe::App for App {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
-                                        ui.label(RichText::new(&alert.time).size(9.0).color(MUTED));
+                                        ui.label(
+                                            RichText::new(&alert.time).size(9.0).color(MUTED()),
+                                        );
                                     },
                                 );
                             });
                         } else {
-                            ui.label(RichText::new("No recent alerts").size(9.5).color(MUTED));
+                            ui.label(RichText::new("No recent alerts").size(9.5).color(MUTED()));
                         }
                         if !compact_suspicious_peers.is_empty() {
                             ui.add_space(3.0);
                             ui.label(
-                                RichText::new("FLAGGED PEERS")
+                                RichText::new("Flagged peers")
                                     .size(8.5)
                                     .strong()
                                     .color(AMBER),
@@ -3117,14 +3405,14 @@ impl eframe::App for App {
                                     ui.label(
                                         RichText::new(format!("{process} · {endpoint}"))
                                             .size(8.5)
-                                            .color(MUTED),
+                                            .color(MUTED()),
                                     );
                                     ui.label(RichText::new(*reason).size(8.5).color(AMBER));
                                 });
                             }
                         }
                         if !snap.guard_status.is_empty() {
-                            ui.label(RichText::new(&snap.guard_status).size(8.5).color(MUTED));
+                            ui.label(RichText::new(&snap.guard_status).size(8.5).color(MUTED()));
                         }
                     });
                     ui.add_space(7.0);
@@ -3133,9 +3421,9 @@ impl eframe::App for App {
                             .add_sized(
                                 [145.0, 32.0],
                                 egui::Button::new(
-                                    RichText::new("Open dashboard").strong().color(BG_CANVAS),
+                                    RichText::new("Open dashboard").strong().color(BG_CANVAS()),
                                 )
-                                .fill(ACCENT),
+                                .fill(ACCENT()),
                             )
                             .clicked()
                         {
@@ -3172,23 +3460,23 @@ impl eframe::App for App {
                     ui.label(
                         RichText::new("Window close keeps monitoring active in the taskbar.")
                             .size(8.5)
-                            .color(MUTED),
+                            .color(MUTED()),
                     );
                 });
         } else {
             let (status, color) = if !snap.ready {
-                ("STARTING", MUTED)
+                ("Starting", MUTED())
             } else if flagged_now > 0 {
-                ("REVIEW ACTIVITY", AMBER)
+                ("Review activity", AMBER)
             } else {
-                ("MONITORING", GREEN)
+                ("Monitoring", GREEN)
             };
             let status_owned = status.to_string();
             egui::TopBottomPanel::top("header")
                 .frame(
                     egui::Frame::none()
-                        .fill(BG_CHROME)
-                        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                        .fill(BG_CHROME())
+                        .stroke(egui::Stroke::new(1.0_f32, BORDER()))
                         .inner_margin(egui::Margin::symmetric(16.0, 10.0)),
                 )
                 .show(ctx, |ui| {
@@ -3197,41 +3485,25 @@ impl eframe::App for App {
                         ui.vertical(|ui| {
                             ui.label(RichText::new("Lotts Labs").size(18.0).strong());
                             ui.label(
-                                RichText::new("SECURITY CONSOLE")
+                                RichText::new("Security console")
                                     .size(9.0)
                                     .strong()
-                                    .color(MUTED),
+                                    .color(MUTED()),
                             );
                         });
-                        badge(ui, &format!("v{}", env!("CARGO_PKG_VERSION")), ACCENT);
+                        badge(ui, &format!("v{}", env!("CARGO_PKG_VERSION")), ACCENT());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             badge(ui, &status_owned, color);
                             let (net_label, net_color) = match snap.network_status {
-                                security::NetworkStatus::Internet => ("ONLINE", GREEN),
-                                security::NetworkStatus::LocalOnly => ("LOCAL", BLUE),
-                                security::NetworkStatus::Offline => ("OFFLINE", AMBER),
-                                security::NetworkStatus::Checking => ("CHECKING", MUTED),
-                                security::NetworkStatus::Unknown => ("NETWORK ?", AMBER),
+                                security::NetworkStatus::Internet => ("Online", GREEN),
+                                security::NetworkStatus::LocalOnly => ("Local", BLUE),
+                                security::NetworkStatus::Offline => ("Offline", AMBER),
+                                security::NetworkStatus::Checking => ("Checking", MUTED()),
+                                security::NetworkStatus::Unknown => ("Network ?", AMBER),
                             };
                             badge(ui, net_label, net_color);
-                            let vpn_connected =
-                                snap.vpn_connections.iter().any(|vpn| vpn.connected);
-                            badge(
-                                ui,
-                                if vpn_connected { "VPN ON" } else { "VPN OFF" },
-                                if vpn_connected { GREEN } else { MUTED },
-                            );
-                            badge(
-                                ui,
-                                if snap.guard_enabled {
-                                    "GUARD ON"
-                                } else {
-                                    "GUARD OFF"
-                                },
-                                if snap.guard_enabled { GREEN } else { MUTED },
-                            );
                             if !snap.updated.is_empty() {
-                                ui.label(RichText::new(&snap.updated).small().color(MUTED));
+                                ui.label(RichText::new(&snap.updated).small().color(MUTED()));
                             }
                         });
                     });
@@ -3241,8 +3513,8 @@ impl eframe::App for App {
                 .exact_width(198.0)
                 .frame(
                     egui::Frame::none()
-                        .fill(BG_CHROME)
-                        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                        .fill(BG_CHROME())
+                        .stroke(egui::Stroke::new(1.0_f32, BORDER()))
                         .inner_margin(egui::Margin::symmetric(12.0, 14.0)),
                 )
                 .show(ctx, |ui| {
@@ -3253,18 +3525,23 @@ impl eframe::App for App {
                                 RichText::new("LOTTS LABS")
                                     .size(14.0)
                                     .strong()
-                                    .color(TEXT_PRIMARY),
+                                    .color(TEXT_PRIMARY()),
                             );
                             ui.label(
-                                RichText::new("NETWORK DEFENSE")
+                                RichText::new("Network defense")
                                     .size(9.0)
                                     .strong()
-                                    .color(ACCENT),
+                                    .color(ACCENT()),
                             );
                         });
                     });
                     ui.add_space(20.0);
-                    ui.label(RichText::new("WORKSPACE").size(9.5).strong().color(MUTED));
+                    ui.label(
+                        RichText::new("Workspace")
+                            .size(11.0)
+                            .strong()
+                            .color(MUTED()),
+                    );
                     ui.add_space(7.0);
                     for (tab, label, count) in [
                         (Tab::Overview, "◈  Overview", None),
@@ -3276,12 +3553,7 @@ impl eframe::App for App {
                         ui.add_space(3.0);
                     }
                     ui.add_space(13.0);
-                    ui.label(
-                        RichText::new("OBSERVABILITY")
-                            .size(9.5)
-                            .strong()
-                            .color(MUTED),
-                    );
+                    ui.label(RichText::new("Activity").size(11.0).strong().color(MUTED()));
                     ui.add_space(7.0);
                     for (tab, label, count) in [
                         (Tab::Processes, "▤  Processes", Some(snap.process_count)),
@@ -3298,7 +3570,12 @@ impl eframe::App for App {
                         ui.add_space(3.0);
                     }
                     ui.add_space(13.0);
-                    ui.label(RichText::new("PROTECTION").size(9.5).strong().color(MUTED));
+                    ui.label(
+                        RichText::new("Protection")
+                            .size(11.0)
+                            .strong()
+                            .color(MUTED()),
+                    );
                     ui.add_space(7.0);
                     for (tab, label) in [(Tab::Security, "⬡  Security"), (Tab::Ai, "✦  AI Advisor")]
                     {
@@ -3317,6 +3594,46 @@ impl eframe::App for App {
                         {
                             self.enter_compact(ctx);
                         }
+                        ui.add_space(8.0);
+                        egui::Frame::none()
+                            .fill(BG_CARD())
+                            .stroke(egui::Stroke::new(1.0_f32, BORDER()))
+                            .rounding(9.0)
+                            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(
+                                    RichText::new("Appearance").small().strong().color(MUTED()),
+                                );
+                                egui::ComboBox::from_id_salt("app_theme_picker")
+                                    .width((ui.available_width() - 2.0).max(100.0))
+                                    .selected_text(self.theme.label())
+                                    .show_ui(ui, |ui| {
+                                        for theme in AppTheme::ALL {
+                                            ui.horizontal(|ui| {
+                                                let (swatch, _) = ui.allocate_exact_size(
+                                                    egui::vec2(10.0, 10.0),
+                                                    egui::Sense::hover(),
+                                                );
+                                                ui.painter().circle_filled(
+                                                    swatch.center(),
+                                                    4.5,
+                                                    theme.accent(),
+                                                );
+                                                ui.selectable_value(
+                                                    &mut self.theme,
+                                                    theme,
+                                                    theme.label(),
+                                                );
+                                            });
+                                        }
+                                    });
+                            });
+                        if ACTIVE_THEME.with(|active| active.get()) != self.theme {
+                            set_active_theme(self.theme);
+                            save_theme(self.theme);
+                            apply_theme(ctx);
+                        }
                         ui.add_space(6.0);
                         let update_running = self
                             .build_progress
@@ -3328,7 +3645,7 @@ impl eframe::App for App {
                                 ui.label(
                                     RichText::new(&state.message)
                                         .small()
-                                        .color(if state.running { ACCENT } else { AMBER }),
+                                        .color(if state.running { ACCENT() } else { AMBER }),
                                 )
                                 .on_hover_text(&state.message);
                                 ui.add_space(4.0);
@@ -3344,9 +3661,9 @@ impl eframe::App for App {
                                         "↻  Apply changes"
                                     })
                                     .strong()
-                                    .color(BG_CANVAS),
+                                    .color(BG_CANVAS()),
                                 )
-                                .fill(ACCENT)
+                                .fill(ACCENT())
                                 .min_size(egui::vec2(ui.available_width(), 32.0)),
                             )
                             .clicked()
@@ -3364,8 +3681,8 @@ impl eframe::App for App {
                 egui::TopBottomPanel::bottom("footer")
                     .frame(
                         egui::Frame::none()
-                            .fill(BG_CHROME)
-                            .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                            .fill(BG_CHROME())
+                            .stroke(egui::Stroke::new(1.0_f32, BORDER()))
                             .inner_margin(egui::Margin::symmetric(16.0, 6.0)),
                     )
                     .show(ctx, |ui| {
@@ -3392,7 +3709,7 @@ impl eframe::App for App {
             egui::CentralPanel::default()
                 .frame(
                     egui::Frame::none()
-                        .fill(BG_CANVAS)
+                        .fill(BG_CANVAS())
                         .inner_margin(egui::Margin::same(18.0)),
                 )
                 .show(ctx, |ui| match self.tab {
@@ -3492,7 +3809,7 @@ impl eframe::App for App {
                     } else {
                         "Remove only Lotts Labs' rules for this executable?"
                     });
-                    ui.label(RichText::new(&exe).color(MUTED));
+                    ui.label(RichText::new(&exe).color(MUTED()));
                     ui.horizontal(|ui| {
                         if ui
                             .button(if block {
@@ -3536,7 +3853,7 @@ impl eframe::App for App {
                     } else {
                         "Remove only Lotts Labs' inbound and outbound rules for this exact IP?"
                     });
-                    ui.label(RichText::new(&ip).color(MUTED).strong());
+                    ui.label(RichText::new(&ip).color(MUTED()).strong());
                     ui.horizontal(|ui| {
                         if ui.button(if block { "Block this IP" } else { "Remove block" }).clicked() {
                             if let Ok(mut s) = self.shared.lock() {
@@ -3610,7 +3927,7 @@ impl eframe::App for App {
                 .order(egui::Order::Foreground)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
-                    ui.label("This enables Windows Firewall on all profiles with an inbound-block default, requests Defender real-time, behavior, script, network and PUA protections, and enables Attack Surface Reduction rules that block Office/script/email/PDF child-process and obfuscated-script behavior. ASR can affect legitimate macros and scripts. Tamper protection or a third-party antivirus may reject some changes. It does not install a VPN.");
+                    ui.label("Turns on Windows Firewall with inbound blocking, Defender real-time and behavior protection, and recommended attack surface rules. Some macros or scripts may stop working. Tamper Protection or third-party antivirus may reject changes. This does not set up a VPN.");
                     ui.horizontal(|ui| {
                         if ui.button("Apply hardening").clicked() {
                             if let Ok(mut state) = self.shared.lock() {

@@ -37,8 +37,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = if ($env:GITHUB_REF_TYPE -eq 'branch') {
-            $cargo = Get-Content -Raw '.\\Cargo.toml'
-            $version = [regex]::Match($cargo, '(?m)^version\\s*=\\s*"([^"]+)"')
+            $cargo = Get-Content -Raw '.\Cargo.toml'
+            $version = [regex]::Match($cargo, '(?m)^version\s*=\s*"([^"]+)"')
             if (-not $version.Success) { throw 'Could not read the app version from Cargo.toml.' }
             "v$($version.Groups[1].Value)"
           } else {

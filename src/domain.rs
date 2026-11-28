@@ -13,8 +13,8 @@ pub enum Severity {
 impl Severity {
     pub fn label(self) -> &'static str {
         match self {
-            Severity::Medium => "MEDIUM",
-            Severity::High => "HIGH",
+            Severity::Medium => "Medium",
+            Severity::High => "High",
         }
     }
 }
